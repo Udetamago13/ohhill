@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大昼のベンチにて、</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Yomogi&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            margin: 0; overflow: hidden; background-color: #111;
+            font-family: 'Yomogi', sans-serif; color: #fff; user-select: none;
+        }
+
+        #game-container {
+            position: relative; width: 100vw; height: 100vh;
+            filter: brightness(100%); transition: filter 0.1s;
+        }
+
+        /* --- 背景管理レイヤー --- */
+        #bg-base {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-image: url('bg1.png'); background-size: cover; background-position: center;
+            z-index: 1; 
+        }
+        #bg-title-cleared {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-image: url('bg2.png'); background-size: cover; background-position: center;
+            z-index: 2; display: none; 
+        }
+        #bg-color-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-image: url('bg2.png'); background-size: cover; background-position: center;
+            z-index: 51; display: none; pointer-events: none;
+            clip-path: circle(0% at 50% 50%); transition: clip-path 7s ease-in-out; 
+        }
+
+        /* 演出用レイヤー */
+        #blackout {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: #000; opacity: 0; pointer-events: none;
+            z-index: 80; transition: opacity 2s ease-in-out;
+        }
+        #whiteout {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: #fff; opacity: 0; pointer-events: none;
+            z-index: 9999; transition: opacity 3s ease-in-out; 
+        }
+
+        /* --- 常時表示バー（セピア仕様） --- */
+        #status-bars {
+            position: absolute; top: 10px; right: 20px; z-index: 10000;
+            background: rgba(40, 30, 20, 0.8); 
+            padding: 10px; border-radius: 8px; border: 1px solid #5c4033;
+            display: flex; flex-direction: column; gap: 10px;
+        }
+        .bar-row { display: flex; align-items: center; justify-content: space-between; width: 180px; }
+        
+        .mute-label {
+            font-size: 14px; position: relative; cursor: pointer; color: #d4b895; transition: color 0.2s;
+        }
+        .mute-label:hover { color: #fff; }
+        .mute-label.muted { color: #8b5a2b; }
+        .mute-label.muted::after {
+            content: '✖'; position: absolute; left: 50%; top: 50%;
+            transform: translate(-50%, -50%); font-size: 24px; color: rgba(139, 90, 43, 0.9);
+        }
+
+        input[type="range"] { -webkit-appearance: none; background: transparent; width: 120px; }
+        input[type="range"]:focus { outline: none; }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 16px; width: 16px; border-radius: 50%;
+            background: #a0785a; cursor: pointer; margin-top: -5px; box-shadow: 0 0 2px rgba(0,0,0,0.5);
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            width: 100%; height: 6px; cursor: pointer; background: #5c4033; border-radius: 3px;
+        }
+
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+
+        /* ログイン画面 */
+        #login-screen {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            background-color: #1a1512; z-index: 100;
+        }
+        .input-group { margin-bottom: 20px; text-align: center; }
+        input[type="text"], input[type="password"] {
+            font-family: 'Yomogi', sans-serif; padding: 5px 10px; border-radius: 5px;
+            border: 1px solid #a0785a; width: 200px; text-align: center; background: #2a2018; color: #fff;
+        }
+        #login-btn {
+            font-family: 'Yomogi', sans-serif; font-size: 18px; padding: 5px 20px;
+            border-radius: 5px; border: 1px solid #d4b895; background: #5c4033; color: #fff; cursor: pointer;
+        }
+        #login-btn:hover { background: #8b5a2b; }
+
+        /* タイトル画面のUI */
+        #title-ui { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 55; }
+        #title-logo {
+            position: absolute; left: 23px; top: 46px;
+            transform: scale(0.5); transform-origin: top left; object-fit: contain; transition: opacity 0.5s;
+        }
+        /* クリア後限定表示のyuri.png */
+        #yuri-img {
+            position: absolute; left: 384px; top: 385px;
+            transform: scale(1.1); transform-origin: top left; display: none; z-index: 56;
+        }
+        .title-btn {
+            font-size: 22px; background: transparent; border: none; color: #fff;
+            cursor: pointer; transition: text-shadow 0.2s; font-family: 'Yomogi', sans-serif; text-align: left;
+        }
+        .title-btn:hover { text-shadow: 0 0 5px #fff, 0 0 10px #fff, 0 0 20px #fff; }
+        
+        #start-btn-group { position: absolute; left: 100px; top: 300px; display: flex; flex-direction: column; gap: 15px; }
+        #credit-btn { position: absolute; left: 100px; top: 400px; display: none; }
+
+        /* --- キャラクター画像 --- */
+        .game-char { position: absolute; display: none; transform-origin: top left; }
+        
+        #madoka-img {
+            left: 237px; top: -44px; transform: scale(2.7); z-index: 60;
+            transition: left 0.5s ease-in-out, top 0.5s ease-in-out, opacity 1s ease; 
+        }
+        #ol1-img { left: -574px; top: -41px; transform: scale(3.2); z-index: 61; opacity: 0; transition: opacity 1s; }
+        #ol2-img { left: -712px; top: -4px; transform: scale(3.2); z-index: 61; opacity: 0; transition: opacity 1s; }
+        #ol3-img { left: -52px; top: -79px; transform: scale(2.9); z-index: 61; opacity: 0; transition: opacity 1s; }
+
+        /* 色付きキャラクター（10秒） */
+        #ol4-img {
+            left: -52px; top: -79px; transform: scale(2.9); z-index: 62;
+            clip-path: circle(0% at 50% 50%); transition: clip-path 10s ease-in-out; 
+        }
+        #madoka2-img {
+            transform: scale(2.7); z-index: 62;
+            clip-path: circle(0% at 50% 50%); transition: clip-path 10s ease-in-out;
+        }
+
+        /* --- ゲームUI --- */
+        #game-ui {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 90; display: none; pointer-events: none;
+        }
+        
+        #monologue-bubble {
+            position: absolute; top: 50px; left: 50%; transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.9); color: #000;
+            padding: 20px 40px; border-radius: 30px; font-size: 28px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5); border: 2px solid #333;
+            white-space: nowrap; width: fit-content; z-index: 91;
+        }
+        #monologue-bubble::after {
+            content: ''; position: absolute; bottom: -20px; left: 40px; 
+            border-width: 20px 20px 0 0; border-style: solid; border-color: #333 transparent transparent transparent;
+        }
+        #monologue-bubble::before {
+            content: ''; position: absolute; bottom: -15px; left: 43px;
+            border-width: 16px 16px 0 0; border-style: solid; border-color: rgba(255, 255, 255, 0.9) transparent transparent transparent; z-index: 1;
+        }
+        
+        #choices-area {
+            position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 50px; pointer-events: auto;
+        }
+        
+        .choice-btn {
+            font-family: 'Yomogi', sans-serif; font-size: 32px;
+            background: transparent; border: none; color: #fff; cursor: pointer; transition: text-shadow 0.2s, transform 0.1s;
+        }
+        .choice-btn:hover { text-shadow: 0 0 10px #fff, 0 0 20px #fff, 0 0 30px #0ff; transform: scale(1.1); }
+        
+        #final-q-area { display: none; align-items: center; gap: 10px; pointer-events: auto; }
+        #final-name-input {
+            font-family: 'Yomogi', sans-serif; font-size: 24px; padding: 10px;
+            border-radius: 10px; border: 1px solid #aaa; text-align: center; color: #fff; background: #333;
+        }
+
+        #madoka-reaction {
+            position: absolute; display: none;
+            background: rgba(255, 255, 255, 0.9); color: #000;
+            padding: 10px 20px; border-radius: 15px; font-size: 24px; border: 2px solid #333;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            z-index: 100; transition: opacity 1s ease;
+            white-space: pre-wrap; word-break: break-all; max-width: 400px; text-align: center; transform: translateX(-50%);
+        }
+        #madoka-reaction::after {
+            content: ''; position: absolute; bottom: -16px; left: 50%; transform: translateX(-50%);
+            border-width: 16px 10px 0 10px; border-style: solid; border-color: #333 transparent transparent transparent;
+        }
+        #madoka-reaction::before {
+            content: ''; position: absolute; bottom: -12px; left: 50%; transform: translateX(-50%);
+            border-width: 14px 8px 0 8px; border-style: solid; border-color: rgba(255, 255, 255, 0.9) transparent transparent transparent; z-index: 1;
+        }
+
+        .mosaic-text { filter: blur(2px); opacity: 0.8; letter-spacing: -1px; }
+
+        /* クレジット画面 */
+        #credits-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: transparent; z-index: 200; display: none; overflow: hidden;
+        }
+        #credit-bg-base {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-image: url('bg1.png'); background-size: cover; background-position: center; z-index: 201;
+        }
+        #credit-bg-color {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-image: url('bg2.png'); background-size: cover; background-position: center;
+            opacity: 0; z-index: 202; 
+        }
+        #credit-scroll-wrapper {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 203; background: rgba(0,0,0,0.6); overflow: hidden;
+        }
+        #credit-scroll {
+            position: absolute; top: 100%; left: 0; width: 100%;
+            display: flex; flex-direction: column; align-items: center;
+            padding-top: 50px; text-align: center;
+        }
+        
+        .credit-section { margin-bottom: 70px; }
+        .credit-role { font-size: 20px; color: #d4b895; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 2px; }
+        .credit-name { font-size: 32px; color: #fff; text-shadow: 0 0 8px rgba(255,255,255,0.5); }
+        
+        .credit-thanks { font-size: 24px; color: #d4b895; margin-bottom: 25px; text-transform: uppercase; letter-spacing: 3px; }
+        .credit-thanks-list { font-size: 24px; color: #fff; line-height: 2.2; text-shadow: 0 0 5px rgba(0,0,0,0.8); }
+        
+        .credit-and { font-size: 28px; color: #d4b895; margin-top: 100px; font-style: italic; }
+        .credit-you { font-size: 80px; font-weight: bold; color: #fff; text-shadow: 0 0 20px #fff; letter-spacing: 8px; margin-top: 10px; }
+        
+        .credit-final { font-size: 45px; color: #fff; text-shadow: 0 0 15px #fff; margin-top: 150px; letter-spacing: 4px; }
+
+        #credit-back-btn {
+            position: absolute; bottom: 30px; right: 50px; font-size: 28px;
+            color: #fff; cursor: pointer; z-index: 205; font-family: 'Yomogi', sans-serif;
+            transition: text-shadow 0.2s;
+        }
+        #credit-back-btn:hover { text-shadow: 0 0 10px #fff; }
+
+    </style>
+</head>
+<body>
+
+    <audio id="bgm" src="bgm1.mp3" loop></audio>
+    <audio id="bgm2" src="bgm2.mp3"></audio>
+
+    <div id="game-container">
+        <div id="bg-base"></div>
+        <div id="bg-title-cleared"></div>
+        <div id="bg-color-layer"></div>
+
+        <div id="whiteout"></div>
+        <div id="blackout"></div>
+
+        <div id="status-bars">
+            <div class="bar-row">
+                <span id="bgm-label" class="mute-label">BGM</span>
+                <input type="range" id="bgm-slider" min="0" max="100" value="50">
+            </div>
+            <div class="bar-row">
+                <span id="se-label" class="mute-label">SE</span>
+                <input type="range" id="se-slider" min="0" max="100" value="50">
+            </div>
+            <div class="bar-row">
+                <label style="color:#d4b895;">LIGHT</label>
+                <input type="range" id="light-slider" min="10" max="200" value="100">
+            </div>
+        </div>
+
+        <div id="login-screen" class="screen">
+            <div class="input-group">
+                <label style="display:block; margin-bottom:5px; color:#d4b895;">パスワード</label>
+                <input type="password" id="pass-input" placeholder="半角英数">
+            </div>
+            <div class="input-group">
+                <label style="display:block; margin-bottom:5px; color:#d4b895;">名前 (最大100文字)</label>
+                <input type="text" id="name-input" maxlength="100" placeholder="名前を入力">
+            </div>
+            <button id="login-btn">決定</button>
+            <p id="error-msg" style="color:#ff6666; font-size:14px; display:none;">パスワードが違います</p>
+        </div>
+
+        <div id="title-ui">
+            <img id="title-logo" src="title.png" alt="タイトル">
+            <img id="yuri-img" src="yuri.png" alt="yuri">
+            
+            <div id="start-btn-group">
+                <button id="start-btn" class="title-btn">はじめる</button>
+                <button id="mode-normal" class="title-btn" style="display:none;">元の世界で</button>
+                <button id="mode-gentle" class="title-btn" style="display:none;">やさしい世界で</button>
+            </div>
+            <button id="credit-btn" class="title-btn">くれじっと</button>
+
+            <img id="madoka-img" class="game-char" src="madoka1.png" alt="madoka">
+            <img id="ol1-img" class="game-char" src="ol1.png" alt="ol1">
+            <img id="ol2-img" class="game-char" src="ol2.png" alt="ol2">
+            <img id="ol3-img" class="game-char" src="ol3.png" alt="ol3">
+            
+            <img id="madoka2-img" class="game-char" src="madoka2.png" alt="madoka2">
+            <img id="ol4-img" class="game-char" src="ol4.png" alt="ol4">
+        </div>
+
+        <div id="game-ui">
+            <div id="monologue-bubble"></div>
+            <div id="choices-area">
+                <button id="choice-left" class="choice-btn"></button>
+                <button id="choice-right" class="choice-btn"></button>
+                <div id="final-q-area">
+                    <input type="text" id="final-name-input" placeholder="名前を入力...">
+                    <button id="final-submit" class="choice-btn" style="font-size:24px;">です。</button>
+                </div>
+            </div>
+            <div id="madoka-reaction"></div>
+        </div>
+
+        <div id="credits-screen">
+            <div id="credit-bg-base"></div>
+            <div id="credit-bg-color"></div>
+            <div id="credit-scroll-wrapper">
+                <div id="credit-scroll">
+                    
+                    <div class="credit-section" style="margin-top: 50px;">
+                        <div class="credit-role">Director</div>
+                        <div class="credit-name">Kenshin Yurisugi</div>
+                    </div>
+                    <div class="credit-section">
+                        <div class="credit-role">Game Design</div>
+                        <div class="credit-name">Tapira Okada</div>
+                    </div>
+                    <div class="credit-section">
+                        <div class="credit-role">Scenario</div>
+                        <div class="credit-name">Udetamagotsukuro♪</div>
+                    </div>
+                    <div class="credit-section">
+                        <div class="credit-role">Illustration & Character Art</div>
+                        <div class="credit-name">Gemini / Kenshin Yurisugi</div>
+                    </div>
+                    <div class="credit-section">
+                        <div class="credit-role">Programming</div>
+                        <div class="credit-name">Gemini / Tapira Okada</div>
+                    </div>
+                    <div class="credit-section">
+                        <div class="credit-role">Music</div>
+                        <div class="credit-name">Suno / Udetamagotsukuro♪</div>
+                    </div>
+                    <div class="credit-section">
+                        <div class="credit-role">Sound Effects</div>
+                        <div class="credit-name">Gemini</div>
+                    </div>
+                    
+                    <div class="credit-section" style="margin-top: 80px;">
+                        <div class="credit-thanks">Special Thanks</div>
+                        <div class="credit-thanks-list">
+                            Girls Band Cry<br>
+                            There's No Way I Can Have a Lover! *Or Maybe There Is!?*<br>
+                            THE IDOLM@STER SHINY COLORS<br>
+                            GAKUEN IDOLM@STER<br>
+                            Super Kaguya Princess<br>
+                            Bocchi the Rock!
+                        </div>
+                    </div>
+                    
+                    <div class="credit-section" style="margin-top: 100px;">
+                        <div class="credit-and">And...</div>
+                        <div class="credit-you">YOU</div>
+                    </div>
+                    
+                    <div class="credit-section credit-final">
+                        Thanks for Playing
+                    </div>
+                    
+                </div>
+            </div>
+            <div id="credit-back-btn">もどる</div>
+        </div>
+    </div>
+
+    <script>
+        // --- SE関連 & ミュート機能 ---
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx;
+        let seMuted = false;
+        let bgmMuted = false;
+
+        function initAudio() { if (!audioCtx) audioCtx = new AudioContext(); }
+        function playTickSE() {
+            if (seMuted) return;
+            initAudio();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const seVol = document.getElementById('se-slider').value / 100;
+            if (seVol === 0) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1000, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.05);
+            gain.gain.setValueAtTime(seVol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.05);
+        }
+        document.addEventListener('mousedown', (e) => {
+            if (e.target.tagName === 'BUTTON' || e.target.tagName === 'INPUT' || e.target.id === 'credit-back-btn') playTickSE();
+        });
+
+        const bgmAudio = document.getElementById('bgm');
+        const bgm2Audio = document.getElementById('bgm2');
+        
+        const bgmLabel = document.getElementById('bgm-label');
+        bgmLabel.addEventListener('click', () => {
+            bgmMuted = !bgmMuted;
+            bgmAudio.muted = bgmMuted;
+            bgm2Audio.muted = bgmMuted;
+            bgmLabel.classList.toggle('muted', bgmMuted);
+        });
+        
+        const seLabel = document.getElementById('se-label');
+        seLabel.addEventListener('click', () => {
+            seMuted = !seMuted;
+            seLabel.classList.toggle('muted', seMuted);
+        });
+
+        document.getElementById('bgm-slider').addEventListener('input', (e) => { 
+            bgmAudio.volume = e.target.value / 100; 
+            bgm2Audio.volume = e.target.value / 100;
+        });
+        document.getElementById('light-slider').addEventListener('input', (e) => { 
+            document.getElementById('game-container').style.filter = `brightness(${e.target.value}%)`; 
+        });
+
+        // --- パスワード・名前入力のリアルタイム制御 ---
+        const passInput = document.getElementById('pass-input');
+        passInput.addEventListener('input', function() {
+            this.value = this.value.replace(/[^A-Za-z0-9]/g, '');
+        });
+
+        const nameInput = document.getElementById('name-input');
+        nameInput.addEventListener('input', function() {
+            this.style.fontSize = '24px';
+            let fontSize = 24;
+            while (this.scrollWidth > this.clientWidth && fontSize > 8) {
+                fontSize -= 1;
+                this.style.fontSize = fontSize + 'px';
+            }
+        });
+        
+        const finalNameInput = document.getElementById('final-name-input');
+        finalNameInput.addEventListener('input', function() {
+            this.style.fontSize = '24px';
+            let fontSize = 24;
+            while (this.scrollWidth > this.clientWidth && fontSize > 8) {
+                fontSize -= 1;
+                this.style.fontSize = fontSize + 'px';
+            }
+        });
+
+        // --- 状態管理・クリア適用 ---
+        let isGentleWorld = false;
+
+        function applyClearState() {
+            const isCleared = localStorage.getItem('game_cleared') === 'true';
+            document.getElementById('bg-title-cleared').style.display = isCleared ? 'block' : 'none';
+            document.getElementById('title-logo').src = isCleared ? "title2.png" : "title.png";
+            
+            if (isCleared) {
+                document.getElementById('start-btn').style.display = 'none';
+                document.getElementById('mode-normal').style.display = 'block';
+                document.getElementById('mode-gentle').style.display = 'block';
+                document.getElementById('credit-btn').style.display = 'block';
+                document.getElementById('yuri-img').style.display = 'block';
+            } else {
+                document.getElementById('start-btn').style.display = 'block';
+                document.getElementById('mode-normal').style.display = 'none';
+                document.getElementById('mode-gentle').style.display = 'none';
+                document.getElementById('credit-btn').style.display = 'none';
+                document.getElementById('yuri-img').style.display = 'none';
+            }
+        }
+
+        // --- ログイン処理 ---
+        const loginScreen = document.getElementById('login-screen');
+        const titleUI = document.getElementById('title-ui');
+        
+        window.onload = () => {
+            bgmAudio.volume = 0.5;
+            bgm2Audio.volume = 0.5;
+            applyClearState();
+            if (localStorage.getItem('game_pass') === 'yuri') {
+                loginScreen.style.display = 'none';
+                titleUI.style.display = 'block';
+            }
+        };
+
+        document.getElementById('login-btn').addEventListener('click', () => {
+            if (passInput.value === 'yuri') {
+                localStorage.setItem('game_pass', passInput.value);
+                localStorage.setItem('game_name', nameInput.value || "名無し");
+                document.getElementById('error-msg').style.display = 'none';
+                
+                loginScreen.style.display = 'none';
+                titleUI.style.display = 'block';
+            } else {
+                document.getElementById('error-msg').style.display = 'block';
+            }
+        });
+
+        // --- タイトルメニュー処理 ---
+        const startBtn = document.getElementById('start-btn');
+        const modeNormalBtn = document.getElementById('mode-normal');
+        const modeGentleBtn = document.getElementById('mode-gentle');
+        const creditBtn = document.getElementById('credit-btn');
+        const blackout = document.getElementById('blackout');
+        const titleLogo = document.getElementById('title-logo');
+        const madokaImg = document.getElementById('madoka-img');
+        const ol1 = document.getElementById('ol1-img');
+        const ol2 = document.getElementById('ol2-img');
+        const ol3 = document.getElementById('ol3-img');
+        const madoka2 = document.getElementById('madoka2-img');
+        const ol4 = document.getElementById('ol4-img');
+        const gameUI = document.getElementById('game-ui');
+
+        startBtn.addEventListener('click', () => { isGentleWorld = false; initGameSequence(); });
+        modeNormalBtn.addEventListener('click', () => { isGentleWorld = false; initGameSequence(); });
+        modeGentleBtn.addEventListener('click', () => { isGentleWorld = true; initGameSequence(); });
+
+        // --- クレジット画面処理 ---
+        creditBtn.addEventListener('click', () => {
+            blackout.style.opacity = '1';
+            blackout.style.pointerEvents = 'all';
+            
+            setTimeout(() => {
+                titleUI.style.display = 'none';
+                document.getElementById('bg-title-cleared').style.display = 'none';
+                document.getElementById('credits-screen').style.display = 'block';
+                
+                const creditColorBg = document.getElementById('credit-bg-color');
+                const creditScroll = document.getElementById('credit-scroll');
+                
+                // アニメーションのリセット
+                creditColorBg.style.transition = 'none';
+                creditColorBg.style.opacity = '0';
+                creditScroll.style.transition = 'none';
+                creditScroll.style.transform = 'translateY(0)';
+                
+                setTimeout(() => {
+                    // 背景のフェードイン（212秒 = 3分32秒）
+                    creditColorBg.style.transition = 'opacity 212s linear';
+                    creditColorBg.style.opacity = '1';
+                    
+                    // スクロールアニメーション（同じく212秒で Thanks for Playing が画面中央で止まるように計算）
+                    creditScroll.style.transition = 'transform 212s linear';
+                    // translateYの計算: -100% (完全に自身の高さ分上がる) - 50vh (画面の半分下げる) + 30px (微調整)
+                    creditScroll.style.transform = 'translateY(calc(-100% - 50vh + 30px))';
+                }, 50);
+
+                blackout.style.opacity = '0';
+                setTimeout(() => { blackout.style.pointerEvents = 'none'; }, 2000);
+
+                bgm2Audio.play().catch(e => console.log(e));
+            }, 2000);
+        });
+
+        // クレジットの「もどる」ボタン
+        document.getElementById('credit-back-btn').addEventListener('click', () => {
+            blackout.style.opacity = '1';
+            blackout.style.pointerEvents = 'all';
+            
+            setTimeout(() => {
+                bgm2Audio.pause(); bgm2Audio.currentTime = 0;
+                resetGameToTitle();
+            }, 2000);
+        });
+
+        function initGameSequence() {
+            blackout.style.opacity = '1';
+            blackout.style.pointerEvents = 'all';
+            
+            setTimeout(() => {
+                titleLogo.style.display = 'none';
+                document.getElementById('start-btn-group').style.display = 'none';
+                creditBtn.style.display = 'none';
+                document.getElementById('bg-title-cleared').style.display = 'none'; 
+                document.getElementById('yuri-img').style.display = 'none'; 
+                
+                madokaImg.style.display = 'block';
+                ol1.style.display = 'block'; ol2.style.display = 'block'; ol3.style.display = 'block';
+                
+                blackout.style.opacity = '0';
+                
+                setTimeout(() => {
+                    blackout.style.pointerEvents = 'none';
+                    setTimeout(() => { ol1.style.opacity = '1';
+                        setTimeout(() => { ol1.style.opacity = '0';
+                            setTimeout(() => { ol2.style.opacity = '1';
+                                setTimeout(() => { ol2.style.opacity = '0';
+                                    setTimeout(() => { ol3.style.opacity = '1';
+                                        startGame();
+                                    }, 1000);
+                                }, 1000);
+                            }, 1000);
+                        }, 1000);
+                    }, 2000);
+                }, 2000);
+            }, 2000);
+        }
+
+        // --- ゲーム本編データ ---
+        const questions = [
+            { q: "私、白菜と言ったら", left: "クタクタ派", right: "シャキシャキ派", failMsg: "🖕" },
+            { q: "個人的にわたなれヒロインは", left: "紗月さん", right: "紫陽花(敬称略)", failMsg: "ムリ" },
+            { q: "好きなのは", left: "犬", right: "猫", failMsg: "ﾁｯ" },
+            { q: "水虫の女の子って", left: "アリだよね", right: "ナシだよね", failMsg: "SPECIAL_Q4" },
+            { q: "男ってさ、できれば", left: "いない方がいいよね", right: "いた方がいいよね", failMsg: "死ね" },
+            { q: "普通、", left: "とおまどだよね", right: "まどとおだよね", failMsg: "ゴミクズ以下" },
+            { q: "<span class='mosaic-text'>有村麻央</span>と<span class='mosaic-text'>姫崎莉波</span>って", left: "不人気枠だよね", right: "人気枠だよね", failMsg: "ボケナスのドアホ" },
+            { q: "最近かぐや観たんだ、", left: "もちろん超かぐや姫！ね", right: "もちろん超かぐや姬！ね", failMsg: "超バッドエンド" },
+            { q: "あれ、今これ私の独り言って", left: "ちょうど9言目", right: "ちょうど10言目", failMsg: "はぁ・・・" }
+        ];
+
+        let currentQ = 0;
+        let correctCount = 0;
+        let q4Interval = null;
+
+        const startX = 237, startY = -44;
+        let currentMadokaX = startX;
+        let currentMadokaY = startY;
+        
+        const baseStepX = -30;
+        const bubbleOffsetX = 1469 - 237; 
+        const bubbleOffsetY = 31 - (-44); 
+
+        const monologueBubble = document.getElementById('monologue-bubble');
+        const choiceLeft = document.getElementById('choice-left');
+        const choiceRight = document.getElementById('choice-right');
+        const finalQArea = document.getElementById('final-q-area');
+        const madokaReaction = document.getElementById('madoka-reaction');
+
+        function startGame() {
+            gameUI.style.display = 'block';
+            bgmAudio.playbackRate = 0.7; 
+            bgmAudio.play().catch(e => console.log(e));
+            showQuestion();
+        }
+
+        function showQuestion() {
+            if (currentQ < 9) {
+                const qData = questions[currentQ];
+                monologueBubble.innerHTML = qData.q;
+                choiceLeft.textContent = qData.left;
+                choiceRight.textContent = qData.right;
+                choiceLeft.style.display = 'block';
+                choiceRight.style.display = 'block';
+                finalQArea.style.display = 'none';
+            } else {
+                monologueBubble.textContent = "私の名前は・・・";
+                choiceLeft.style.display = 'none';
+                choiceRight.style.display = 'none';
+                finalQArea.style.display = 'flex';
+                document.getElementById('final-name-input').value = ""; 
+            }
+            document.getElementById('choices-area').style.pointerEvents = 'auto';
+        }
+
+        function handleAnswer(isCorrect) {
+            if (isGentleWorld && currentQ < 9) {
+                isCorrect = true;
+            }
+
+            if (isCorrect) {
+                correctCount++;
+                bgmAudio.playbackRate = 0.7 + (correctCount * 0.03);
+                
+                const moveAmount = (currentQ === 9) ? (baseStepX * 5) : baseStepX;
+                currentMadokaX += moveAmount;
+                
+                madokaImg.style.left = `${currentMadokaX}px`;
+                madokaImg.style.top = `${currentMadokaY}px`;
+
+                currentQ++;
+                if (currentQ < 10) {
+                    showQuestion();
+                } else {
+                    triggerClearEffect();
+                }
+            } else {
+                if (currentQ === 9) {
+                    triggerFinalGameOver(); 
+                } else {
+                    triggerGameOver();      
+                }
+            }
+        }
+
+        function triggerGameOver() {
+            bgmAudio.pause(); bgmAudio.currentTime = 0;
+            document.getElementById('choices-area').style.pointerEvents = 'none';
+
+            madokaReaction.style.left = `${currentMadokaX + bubbleOffsetX}px`;
+            madokaReaction.style.top = `${currentMadokaY + bubbleOffsetY}px`;
+            
+            madokaReaction.style.display = 'block';
+            madokaReaction.style.opacity = '1';
+
+            let failMessage = questions[currentQ].failMsg;
+
+            if (failMessage === "SPECIAL_Q4") {
+                madokaReaction.innerHTML = "<span id='q4-left-mf' style='visibility:hidden;'>🖕</span>　<span id='q4-right-mf'>🖕</span>";
+                let showRight = true;
+                q4Interval = setInterval(() => {
+                    showRight = !showRight;
+                    const l = document.getElementById('q4-left-mf');
+                    const r = document.getElementById('q4-right-mf');
+                    if(l && r) {
+                        l.style.visibility = showRight ? 'hidden' : 'visible';
+                        r.style.visibility = showRight ? 'visible' : 'hidden';
+                    }
+                }, 1000);
+                setTimeout(() => { clearInterval(q4Interval); fadeOutToTitle(); }, 6000);
+            } else {
+                madokaReaction.innerHTML = failMessage;
+                setTimeout(() => { fadeOutToTitle(); }, 3000);
+            }
+        }
+
+        function triggerFinalGameOver() {
+            bgmAudio.pause(); bgmAudio.currentTime = 0;
+            document.getElementById('choices-area').style.pointerEvents = 'none';
+
+            madokaReaction.style.left = `${currentMadokaX + bubbleOffsetX}px`;
+            madokaReaction.style.top = `${currentMadokaY + bubbleOffsetY}px`;
+            
+            const savedName = localStorage.getItem('game_name') || "名無し";
+            madokaReaction.textContent = savedName; 
+            madokaReaction.style.display = 'block';
+            madokaReaction.style.opacity = '1';
+
+            setTimeout(() => { fadeOutToLogin(); }, 5000);
+        }
+
+        // --- 感動のクリア演出 ---
+        function triggerClearEffect() {
+            gameUI.style.display = 'none';
+            bgmAudio.playbackRate = 1.0;
+
+            madoka2.style.left = madokaImg.style.left; 
+            madoka2.style.top = madokaImg.style.top;
+            
+            ol4.style.display = 'block';
+            madoka2.style.display = 'block';
+            
+            setTimeout(() => {
+                // ここで10秒かけて色づく
+                ol4.style.clipPath = 'circle(150% at 50% 50%)';
+                madoka2.style.clipPath = 'circle(150% at 50% 50%)';
+                
+                // 色づき(10秒) 完了と同時に背景拡大へ
+                setTimeout(() => {
+                    const rectOL = ol4.getBoundingClientRect();
+                    const rectMadoka = madoka2.getBoundingClientRect();
+                    
+                    const cxOL = rectOL.left + rectOL.width / 2;
+                    const cyOL = rectOL.top + rectOL.height / 2;
+                    const cxMadoka = rectMadoka.left + rectMadoka.width / 2;
+                    const cyMadoka = rectMadoka.top + rectMadoka.height / 2;
+                    
+                    const midX = (cxOL + cxMadoka) / 2;
+                    const midY = (cyOL + cyMadoka) / 2;
+
+                    const bgLayer = document.getElementById('bg-color-layer');
+                    
+                    bgLayer.style.transition = 'none';
+                    bgLayer.style.clipPath = `circle(0px at ${midX}px ${midY}px)`;
+                    bgLayer.style.display = 'block';
+                    
+                    bgLayer.offsetHeight; 
+
+                    bgLayer.style.transition = 'clip-path 7s ease-in-out';
+                    bgLayer.style.clipPath = `circle(200vmax at ${midX}px ${midY}px)`; 
+                    
+                    setTimeout(() => {
+                        const whiteout = document.getElementById('whiteout');
+                        whiteout.style.opacity = '1';
+                        
+                        setTimeout(() => {
+                            localStorage.setItem('game_cleared', 'true');
+                            resetGameToTitle();
+                            whiteout.style.opacity = '0'; 
+                        }, 3000);
+                    }, 7000); 
+                }, 10000); // 10sに変更 (3秒の静寂を削除)
+            }, 50);
+        }
+
+        function fadeOutToTitle() {
+            madokaImg.style.opacity = '0';
+            madokaReaction.style.opacity = '0';
+            setTimeout(() => resetGameToTitle(), 1000);
+        }
+
+        function fadeOutToLogin() {
+            madokaImg.style.opacity = '0';
+            madokaReaction.style.opacity = '0';
+            setTimeout(() => resetGameToLogin(), 1000);
+        }
+
+        function resetGameToTitle() {
+            bgmAudio.pause(); bgmAudio.currentTime = 0;
+            bgm2Audio.pause(); bgm2Audio.currentTime = 0;
+            document.getElementById('blackout').style.opacity = '0';
+            document.getElementById('blackout').style.pointerEvents = 'none';
+
+            gameUI.style.display = 'none';
+            document.getElementById('credits-screen').style.display = 'none';
+            
+            currentQ = 0; correctCount = 0;
+            currentMadokaX = startX; currentMadokaY = startY;
+            
+            madokaImg.style.display = 'none'; madokaImg.style.opacity = '1';
+            madokaImg.style.left = `${currentMadokaX}px`; madokaImg.style.top = `${currentMadokaY}px`;
+            
+            madokaReaction.style.display = 'none'; madokaReaction.style.opacity = '1';
+            
+            ol1.style.display = 'none'; ol1.style.opacity = '0';
+            ol2.style.display = 'none'; ol2.style.opacity = '0';
+            ol3.style.display = 'none'; ol3.style.opacity = '0';
+
+            ol4.style.display = 'none'; ol4.style.clipPath = 'circle(0% at 50% 50%)';
+            madoka2.style.display = 'none'; madoka2.style.clipPath = 'circle(0% at 50% 50%)';
+            
+            const bgLayer = document.getElementById('bg-color-layer');
+            bgLayer.style.display = 'none';
+            bgLayer.style.transition = 'none';
+            bgLayer.style.clipPath = 'circle(0% at 50% 50%)';
+            
+            titleLogo.style.display = 'block'; titleLogo.style.opacity = '1';
+            
+            document.getElementById('start-btn-group').style.display = 'flex';
+            
+            titleUI.style.display = 'block';
+            
+            applyClearState();
+        }
+
+        function resetGameToLogin() {
+            resetGameToTitle(); 
+            
+            localStorage.removeItem('game_cleared');
+            localStorage.removeItem('game_pass');
+            localStorage.removeItem('game_name');
+            
+            document.getElementById('pass-input').value = "";
+            document.getElementById('name-input').value = "";
+            document.getElementById('error-msg').style.display = 'none';
+            
+            titleUI.style.display = 'none';
+            loginScreen.style.display = 'flex';
+            applyClearState();
+        }
+
+        choiceLeft.addEventListener('click', () => handleAnswer(true));
+        choiceRight.addEventListener('click', () => handleAnswer(false));
+        document.getElementById('final-submit').addEventListener('click', () => {
+            const inputName = document.getElementById('final-name-input').value;
+            const savedName = localStorage.getItem('game_name');
+            if (inputName === savedName) {
+                handleAnswer(true);
+            } else {
+                handleAnswer(false);
+            }
+        });
+    </script>
+</body>
+</html>
